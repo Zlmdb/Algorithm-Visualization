@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A* 寻路算法可视化</title>
+  <style>
+    /*
+      A* 寻路算法可视化
+      ------------------------------------------------------------
+      这是一个完全独立的单文件 HTML 示例：
+      - 不依赖任何外部 CDN、图片或字体；
+      - 直接在浏览器中打开即可运行；
+      - 使用 CSS Grid 绘制地图；
+      - 使用 JavaScript 实现 A* 算法与逐帧动画。
+    */
+
+    :root {
+      --bg: #101820;
+      --panel: #17212b;
+      --panel-2: #1d2a36;
+      --line: #314252;
+      --text: #eef6fb;
+      --muted: #a7b7c6;
+      --start: #35c26b;
+      --end: #ef4e63;
+      --wall: #071018;
+      --open: #3aa8ff;
+      --closed: #6658d3;
+      --path: #ffcc33;
+      --grid: 22px;
+      --gap: 2px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(58, 168, 255, 0.18), transparent 28%),
+        radial-gradient(circle at 85% 18%, rgba(255, 204, 51, 0.12), transparent 24%),
+        linear-gradient(135deg, #0d141b 0%, var(--bg) 48%, #0b1117 100%);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .app {
+      width: min(1180px, calc(100vw - 32px));
+      margin: 0 auto;
+      padding: 28px 0 32px;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 48px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 10px 0 0;
+      max-width: 680px;
+      color: var(--muted);
+      line-height: 1.75;
+      font-size: 15px;
+    }
+
+    .badge {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      color: #d7e9f5;
+      font-size: 13px;
+    }
+
+    .badge-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--start);
+      box-shadow: 0 0 18px rgba(53, 194, 107, 0.8);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .board-shell,
+    .side-panel {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(23, 33, 43, 0.88);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(10px);
+    }
+
+    .board-shell {
+      padding: 14px;
+      border-radius: 8px;
+      overflow: auto;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(31, var(--grid));
+      grid-template-rows: repeat(21, var(--grid));
+      gap: var(--gap);
+      width: max-content;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .cell {
+      width: var(--grid);
+      height: var(--grid);
+      border: 1px solid rgba(255, 255, 255, 0.055);
+      border-radius: 5px;
+      background: #22303d;
+      transition:
+        background 130ms ease,
+        transform 130ms ease,
+        box-shadow 130ms ease,
+        border-color 130ms ease;
+    }
+
+    .cell:hover {
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .cell.wall {
+      background: var(--wall);
+      border-color: #05090d;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    }
+
+    .cell.start {
+      background: var(--start);
+      border-color: rgba(255, 255, 255, 0.42);
+      box-shadow: 0 0 20px rgba(53, 194, 107, 0.52);
+    }
+
+    .cell.end {
+      background: var(--end);
+      border-color: rgba(255, 255, 255, 0.42);
+      box-shadow: 0 0 20px rgba(239, 78, 99, 0.52);
+    }
+
+    .cell.open {
+      background: var(--open);
+      box-shadow: 0 0 16px rgba(58, 168, 255, 0.45);
+    }
+
+    .cell.closed {
+      background: var(--closed);
+      box-shadow: 0 0 12px rgba(102, 88, 211, 0.38);
+    }
+
+    .cell.path {
+      background: var(--path);
+      border-color: rgba(255, 255, 255, 0.48);
+      box-shadow: 0 0 18px rgba(255, 204, 51, 0.6);
+      transform: scale(1.08);
+    }
+
+    .side-panel {
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .panel-title {
+      margin: 0 0 12px;
+      font-size: 18px;
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    button {
+      min-height: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 7px;
+      background: #263646;
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #30465a;
+      border-color: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    .primary {
+      background: linear-gradient(135deg, #2788df, #1fbaa0);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .danger {
+      background: #4a2730;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+      margin: 14px 0;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--open);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .stat {
+      padding: 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .stat strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 20px;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .legend {
+      display: grid;
+      gap: 9px;
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .swatch {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .hint {
+      margin: 14px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 980px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .side-panel {
+        order: -1;
+      }
+    }
+
+    @media (max-width: 720px) {
+      :root {
+        --grid: 16px;
+        --gap: 1px;
+      }
+
+      .app {
+        width: min(100vw - 18px, 1180px);
+        padding-top: 16px;
+      }
+
+      header {
+        display: block;
+      }
+
+      .badge {
+        margin-top: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>A* 寻路算法可视化</h1>
+        <p class="subtitle">
+          在网格中观察开放集合、关闭集合与最终路径的形成过程。拖动格子添加或删除障碍，点击运行后算法会逐步寻找从绿色起点到红色终点的最短路线。
+        </p>
+      </div>
+      <div class="badge" aria-label="当前算法">
+        <span class="badge-dot"></span>
+        启发式：曼哈顿距离
+      </div>
+    </header>
+
+    <section class="layout">
+      <div class="board-shell">
+        <div id="grid" class="grid" aria-label="A 星寻路网格"></div>
+      </div>
+
+      <aside class="side-panel">
+        <h2 class="panel-title">控制面板</h2>
+        <div class="controls">
+          <button id="runBtn" class="primary">开始寻路</button>
+          <button id="mazeBtn">随机障碍</button>
+          <button id="clearPathBtn">清除路径痕迹</button>
+          <button id="resetBtn" class="danger">重置地图</button>
+        </div>
+
+        <div class="field">
+          <label for="speedRange">动画速度：<span id="speedText">35</span> ms / 步</label>
+          <input id="speedRange" type="range" min="8" max="120" value="35" />
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <strong id="visitedCount">0</strong>
+            <span>已探索格子</span>
+          </div>
+          <div class="stat">
+            <strong id="pathCount">0</strong>
+            <span>路径长度</span>
+          </div>
+          <div class="stat">
+            <strong id="openCount">0</strong>
+            <span>开放集合</span>
+          </div>
+          <div class="stat">
+            <strong id="statusText">待机</strong>
+            <span>当前状态</span>
+          </div>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item"><span class="swatch" style="background: var(--start)"></span>起点</div>
+          <div class="legend-item"><span class="swatch" style="background: var(--end)"></span>终点</div>
+          <div class="legend-item"><span class="swatch" style="background: var(--wall)"></span>障碍</div>
+          <div class="legend-item"><span class="swatch" style="background: var(--open)"></span>开放集合</div>
+          <div class="legend-item"><span class="swatch" style="background: var(--closed)"></span>关闭集合</div>
+          <div class="legend-item"><span class="swatch" style="background: var(--path)"></span>最终路径</div>
+        </div>
+
+        <p class="hint">
+          操作提示：拖动空格可绘制障碍；拖动已有障碍可擦除。起点与终点固定不变，便于反复比较不同障碍布局下的搜索过程。
+        </p>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    /*
+      =========================
+      一、基础配置
+      =========================
+      网格坐标使用 row / col 表示。
+      A* 每一步都会从开放集合中取出 f 值最小的节点：
+      f = g + h
+      g：从起点走到当前节点的实际代价；
+      h：从当前节点到终点的估算代价，这里使用曼哈顿距离。
+    */
+    const ROWS = 21;
+    const COLS = 31;
+    const START = { row: 10, col: 4 };
+    const END = { row: 10, col: 26 };
+
+    const gridEl = document.getElementById("grid");
+    const runBtn = document.getElementById("runBtn");
+    const mazeBtn = document.getElementById("mazeBtn");
+    const clearPathBtn = document.getElementById("clearPathBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const speedRange = document.getElementById("speedRange");
+    const speedText = document.getElementById("speedText");
+    const visitedCountEl = document.getElementById("visitedCount");
+    const pathCountEl = document.getElementById("pathCount");
+    const openCountEl = document.getElementById("openCount");
+    const statusTextEl = document.getElementById("statusText");
+
+    let cells = [];
+    let isRunning = false;
+    let isPointerDown = false;
+    let drawMode = "wall";
+
+    /*
+      创建一个节点对象。
+      每个节点保存算法所需的代价、父节点、类型状态。
+    */
+    function createNode(row, col) {
+      return {
+        row,
+        col,
+        isStart: row === START.row && col === START.col,
+        isEnd: row === END.row && col === END.col,
+        isWall: false,
+        g: Infinity,
+        h: 0,
+        f: Infinity,
+        parent: null,
+        state: "empty"
+      };
+    }
+
+    /*
+      初始化数据网格，并渲染 DOM 格子。
+    */
+    function initGrid() {
+      cells = [];
+      gridEl.innerHTML = "";
+
+      for (let row = 0; row < ROWS; row++) {
+        const rowNodes = [];
+
+        for (let col = 0; col < COLS; col++) {
+          const node = createNode(row, col);
+          rowNodes.push(node);
+
+          const cellEl = document.createElement("div");
+          cellEl.className = getCellClass(node);
+          cellEl.dataset.row = row;
+          cellEl.dataset.col = col;
+          cellEl.title = `行 ${row + 1}，列 ${col + 1}`;
+          gridEl.appendChild(cellEl);
+        }
+
+        cells.push(rowNodes);
+      }
+
+      updateStats(0, 0, 0, "待机");
+    }
+
+    /*
+      根据节点状态拼接 CSS class。
+    */
+    function getCellClass(node) {
+      const classes = ["cell"];
+
+      if (node.isWall) classes.push("wall");
+      if (node.state === "open") classes.push("open");
+      if (node.state === "closed") classes.push("closed");
+      if (node.state === "path") classes.push("path");
+      if (node.isStart) classes.push("start");
+      if (node.isEnd) classes.push("end");
+
+      return classes.join(" ");
+    }
+
+    /*
+      将指定节点重新渲染到页面。
+    */
+    function renderNode(node) {
+      const index = node.row * COLS + node.col;
+      gridEl.children[index].className = getCellClass(node);
+    }
+
+    /*
+      刷新所有格子的样式，适合大面积重置时使用。
+    */
+    function renderAll() {
+      for (const row of cells) {
+        for (const node of row) {
+          renderNode(node);
+        }
+      }
+    }
+
+    /*
+      清除算法轨迹，但保留障碍。
+    */
+    function clearPathMarks() {
+      for (const row of cells) {
+        for (const node of row) {
+          node.g = Infinity;
+          node.h = 0;
+          node.f = Infinity;
+          node.parent = null;
+
+          if (!node.isStart && !node.isEnd) {
+            node.state = "empty";
+          }
+        }
+      }
+
+      renderAll();
+      updateStats(0, 0, 0, "待机");
+    }
+
+    /*
+      彻底重置地图：移除障碍与搜索痕迹。
+    */
+    function resetGrid() {
+      if (isRunning) return;
+
+      for (const row of cells) {
+        for (const node of row) {
+          node.isWall = false;
+        }
+      }
+
+      clearPathMarks();
+    }
+
+    /*
+      生成随机障碍。
+      起点、终点周围保留一些空间，使得寻路更容易成功。
+    */
+    function randomWalls() {
+      if (isRunning) return;
+      clearPathMarks();
+
+      for (const row of cells) {
+        for (const node of row) {
+          const nearStart = Math.abs(node.row - START.row) + Math.abs(node.col - START.col) < 4;
+          const nearEnd = Math.abs(node.row - END.row) + Math.abs(node.col - END.col) < 4;
+          const protectedCell = node.isStart || node.isEnd || nearStart || nearEnd;
+
+          node.isWall = protectedCell ? false : Math.random() < 0.27;
+        }
+      }
+
+      renderAll();
+      updateStats(0, 0, 0, "障碍已生成");
+    }
+
+    /*
+      曼哈顿距离：
+      在只能上下左右移动的网格中，它是非常常见的启发式函数。
+    */
+    function heuristic(a, b) {
+      return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+    }
+
+    /*
+      获取当前节点的四邻居。
+    */
+    function getNeighbors(node) {
+      const directions = [
+        { row: -1, col: 0 },
+        { row: 1, col: 0 },
+        { row: 0, col: -1 },
+        { row: 0, col: 1 }
+      ];
+
+      const result = [];
+
+      for (const direction of directions) {
+        const nextRow = node.row + direction.row;
+        const nextCol = node.col + direction.col;
+
+        if (nextRow >= 0 && nextRow < ROWS && nextCol >= 0 && nextCol < COLS) {
+          result.push(cells[nextRow][nextCol]);
+        }
+      }
+
+      return result;
+    }
+
+    /*
+      从终点沿 parent 指针反向回溯，得到最终路径。
+    */
+    function reconstructPath(endNode) {
+      const path = [];
+      let current = endNode.parent;
+
+      while (current && !current.isStart) {
+        path.unshift(current);
+        current = current.parent;
+      }
+
+      return path;
+    }
+
+    /*
+      计算完整 A* 过程。
+      为了便于动画展示，函数会记录每一步访问过的节点与开放集合数量。
+    */
+    function calculateAStar() {
+      clearPathMarks();
+
+      const startNode = cells[START.row][START.col];
+      const endNode = cells[END.row][END.col];
+      const openSet = [startNode];
+      const visitedOrder = [];
+      const openSizes = [];
+
+      startNode.g = 0;
+      startNode.h = heuristic(startNode, endNode);
+      startNode.f = startNode.h;
+
+      while (openSet.length > 0) {
+        /*
+          在开放集合中寻找 f 值最低的节点。
+          当 f 相同，优先 h 更低的节点，让搜索更倾向终点方向。
+        */
+        openSet.sort((a, b) => {
+          if (a.f === b.f) return a.h - b.h;
+          return a.f - b.f;
+        });
+
+        const current = openSet.shift();
+        openSizes.push(openSet.length);
+
+        if (current.isEnd) {
+          return {
+            found: true,
+            visitedOrder,
+            openSizes,
+            path: reconstructPath(current)
+          };
+        }
+
+        if (!current.isStart) {
+          current.state = "closed";
+          visitedOrder.push(current);
+        }
+
+        for (const neighbor of getNeighbors(current)) {
+          if (neighbor.isWall || neighbor.state === "closed") continue;
+
+          const tentativeG = current.g + 1;
+          const isBetterPath = tentativeG < neighbor.g;
+
+          if (isBetterPath) {
+            neighbor.parent = current;
+            neighbor.g = tentativeG;
+            neighbor.h = heuristic(neighbor, endNode);
+            neighbor.f = neighbor.g + neighbor.h;
+
+            if (!openSet.includes(neighbor) && !neighbor.isEnd) {
+              neighbor.state = "open";
+              openSet.push(neighbor);
+            } else if (neighbor.isEnd) {
+              openSet.push(neighbor);
+            }
+          }
+        }
+      }
+
+      return {
+        found: false,
+        visitedOrder,
+        openSizes,
+        path: []
+      };
+    }
+
+    /*
+      Promise 版本的延迟函数，控制动画节奏。
+    */
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    /*
+      运行动画：
+      先播放搜索过程，再播放最终路径。
+    */
+    async function runVisualization() {
+      if (isRunning) return;
+
+      isRunning = true;
+      setButtonsDisabled(true);
+      updateStats(0, 0, 0, "搜索中");
+
+      const result = calculateAStar();
+      let visited = 0;
+
+      for (let i = 0; i < result.visitedOrder.length; i++) {
+        const node = result.visitedOrder[i];
+        visited += 1;
+        renderNode(node);
+        updateStats(visited, 0, result.openSizes[i] || 0, "搜索中");
+        await sleep(Number(speedRange.value));
+      }
+
+      if (result.found) {
+        for (let i = 0; i < result.path.length; i++) {
+          const node = result.path[i];
+          node.state = "path";
+          renderNode(node);
+          updateStats(visited, i + 1, 0, "已找到");
+          await sleep(Math.max(12, Number(speedRange.value) * 0.75));
+        }
+      } else {
+        updateStats(visited, 0, 0, "无路径");
+      }
+
+      isRunning = false;
+      setButtonsDisabled(false);
+    }
+
+    /*
+      更新右侧统计信息。
+    */
+    function updateStats(visited, pathLength, openCount, status) {
+      visitedCountEl.textContent = visited;
+      pathCountEl.textContent = pathLength;
+      openCountEl.textContent = openCount;
+      statusTextEl.textContent = status;
+    }
+
+    /*
+      搜索期间禁用会改变地图的按钮，避免状态被打断。
+    */
+    function setButtonsDisabled(disabled) {
+      runBtn.disabled = disabled;
+      mazeBtn.disabled = disabled;
+      clearPathBtn.disabled = disabled;
+      resetBtn.disabled = disabled;
+    }
+
+    /*
+      根据鼠标或触控位置切换障碍。
+      起点和终点不可修改。
+    */
+    function paintCell(target) {
+      if (isRunning || !target.classList.contains("cell")) return;
+
+      const row = Number(target.dataset.row);
+      const col = Number(target.dataset.col);
+      const node = cells[row][col];
+
+      if (node.isStart || node.isEnd) return;
+
+      clearPathMarks();
+      node.isWall = drawMode === "wall";
+      renderNode(node);
+    }
+
+    /*
+      绑定鼠标与触控事件。
+      pointer 事件可同时覆盖鼠标、触控笔和手机触摸。
+    */
+    gridEl.addEventListener("pointerdown", event => {
+      if (isRunning || !event.target.classList.contains("cell")) return;
+
+      const row = Number(event.target.dataset.row);
+      const col = Number(event.target.dataset.col);
+      const node = cells[row][col];
+
+      if (node.isStart || node.isEnd) return;
+
+      isPointerDown = true;
+      drawMode = node.isWall ? "erase" : "wall";
+      paintCell(event.target);
+    });
+
+    gridEl.addEventListener("pointerover", event => {
+      if (!isPointerDown) return;
+      paintCell(event.target);
+    });
+
+    window.addEventListener("pointerup", () => {
+      isPointerDown = false;
+    });
+
+    runBtn.addEventListener("click", runVisualization);
+    mazeBtn.addEventListener("click", randomWalls);
+    clearPathBtn.addEventListener("click", () => {
+      if (!isRunning) clearPathMarks();
+    });
+    resetBtn.addEventListener("click", resetGrid);
+
+    speedRange.addEventListener("input", () => {
+      speedText.textContent = speedRange.value;
+    });
+
+    initGrid();
+    randomWalls();
+  </script>
+</body>
+</html>

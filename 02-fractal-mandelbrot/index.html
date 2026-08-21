@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>曼德布罗分形探索器</title>
+  <style>
+    /*
+      曼德布罗分形探索器
+      ------------------------------------------------------------
+      单文件 HTML，无任何外部依赖。
+      核心目标：
+      - 用 Canvas 像素级绘制曼德布罗集合；
+      - 支持鼠标滚轮缩放、拖拽平移、点击聚焦；
+      - 支持多种配色与自动巡游；
+      - 用中文注释解释分形计算的关键步骤。
+    */
+
+    :root {
+      --bg: #0f1117;
+      --panel: rgba(20, 24, 32, 0.88);
+      --panel-solid: #171c25;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f2f5f8;
+      --muted: #aab3bf;
+      --accent: #00d1b2;
+      --accent-2: #ffbf3f;
+      --danger: #ff5f6d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+
+    body {
+      overflow: hidden;
+    }
+
+    .shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 22%),
+        #0f1117;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    .topbar {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      top: 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      pointer-events: none;
+    }
+
+    .title-block,
+    .control-panel,
+    .readout {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 18px 70px rgba(0, 0, 0, 0.34);
+      backdrop-filter: blur(12px);
+      pointer-events: auto;
+    }
+
+    .title-block {
+      max-width: 510px;
+      padding: 16px 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 46px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 10px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .control-panel {
+      width: 310px;
+      padding: 14px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    button,
+    select {
+      min-height: 38px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      background: #222936;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    button {
+      cursor: pointer;
+      transition: background 150ms ease, transform 150ms ease, border-color 150ms ease;
+    }
+
+    button:hover {
+      background: #2b3545;
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #009f88, #0077cc);
+      font-weight: 700;
+    }
+
+    button.warning {
+      background: #4c3a19;
+      color: #ffe3a5;
+    }
+
+    select {
+      width: 100%;
+      padding: 0 10px;
+      cursor: pointer;
+    }
+
+    .field {
+      display: grid;
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .readout {
+      position: absolute;
+      left: 18px;
+      bottom: 16px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(110px, 1fr));
+      gap: 8px;
+      width: min(680px, calc(100vw - 36px));
+      padding: 10px;
+      pointer-events: auto;
+    }
+
+    .metric {
+      padding: 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .metric strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 15px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .hint {
+      position: absolute;
+      right: 18px;
+      bottom: 16px;
+      max-width: 360px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+      box-shadow: 0 18px 70px rgba(0, 0, 0, 0.34);
+      backdrop-filter: blur(12px);
+    }
+
+    .rendering {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 12px 15px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease;
+    }
+
+    .rendering.show {
+      opacity: 1;
+    }
+
+    @media (max-width: 900px) {
+      body {
+        overflow: auto;
+      }
+
+      .shell {
+        min-height: 100vh;
+        height: auto;
+      }
+
+      canvas {
+        height: 68vh;
+        min-height: 460px;
+      }
+
+      .topbar,
+      .readout,
+      .hint {
+        position: static;
+        width: auto;
+        margin: 12px;
+      }
+
+      .topbar {
+        display: grid;
+        padding-top: 4px;
+      }
+
+      .control-panel {
+        width: auto;
+      }
+
+      .readout {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <canvas id="fractalCanvas" aria-label="曼德布罗分形画布"></canvas>
+
+    <div class="topbar">
+      <section class="title-block">
+        <h1>曼德布罗分形探索器</h1>
+        <p class="subtitle">
+          每个像素都对应复平面上的一个点。反复计算 z = z² + c，如果数值逃逸到足够远，就用逃逸速度为它上色；若始终不逃逸，它就属于深色的曼德布罗集合。
+        </p>
+      </section>
+
+      <section class="control-panel">
+        <div class="controls">
+          <button id="tourBtn" class="primary">自动巡游</button>
+          <button id="resetBtn" class="warning">重置视图</button>
+          <select id="paletteSelect" aria-label="配色方案">
+            <option value="aurora">极光配色</option>
+            <option value="ember">熔岩配色</option>
+            <option value="ink">墨蓝配色</option>
+            <option value="mono">黑白等高线</option>
+          </select>
+          <button id="snapshotBtn">随机焦点</button>
+        </div>
+
+        <div class="field">
+          <label for="iterRange">最大迭代次数：<span id="iterText">160</span></label>
+          <input id="iterRange" type="range" min="40" max="420" value="160" step="10" />
+        </div>
+      </section>
+    </div>
+
+    <section class="readout">
+      <div class="metric">
+        <strong id="centerText">-0.500000, 0.000000</strong>
+        <span>复平面中心</span>
+      </div>
+      <div class="metric">
+        <strong id="scaleText">3.200000</strong>
+        <span>视野宽度</span>
+      </div>
+      <div class="metric">
+        <strong id="zoomText">1.00x</strong>
+        <span>相对放大</span>
+      </div>
+      <div class="metric">
+        <strong id="timeText">0 ms</strong>
+        <span>渲染耗时</span>
+      </div>
+    </section>
+
+    <p class="hint">
+      操作：滚轮缩放，拖拽平移，单击将该位置移到中心。缩放越深，边界细节越丰富，适当提高迭代次数可减少图像断层。
+    </p>
+
+    <div id="renderingText" class="rendering">正在渲染分形...</div>
+  </main>
+
+  <script>
+    /*
+      =========================
+      一、画布与状态
+      =========================
+      Mandelbrot 集合位于复平面上。
+      这里用 centerX / centerY 表示当前视图中心，
+      用 viewWidth 表示当前横向可见的复平面宽度。
+    */
+    const canvas = document.getElementById("fractalCanvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: false });
+
+    const tourBtn = document.getElementById("tourBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const snapshotBtn = document.getElementById("snapshotBtn");
+    const paletteSelect = document.getElementById("paletteSelect");
+    const iterRange = document.getElementById("iterRange");
+    const iterText = document.getElementById("iterText");
+    const centerText = document.getElementById("centerText");
+    const scaleText = document.getElementById("scaleText");
+    const zoomText = document.getElementById("zoomText");
+    const timeText = document.getElementById("timeText");
+    const renderingText = document.getElementById("renderingText");
+
+    const initialView = {
+      centerX: -0.5,
+      centerY: 0,
+      viewWidth: 3.2
+    };
+
+    const interestingPoints = [
+      { x: -0.743643887, y: 0.131825904, width: 0.015 },
+      { x: -0.101096363, y: 0.956286510, width: 0.05 },
+      { x: -1.25066, y: 0.02012, width: 0.05 },
+      { x: -0.761574, y: -0.0847596, width: 0.018 },
+      { x: 0.285, y: 0.01, width: 0.12 },
+      { x: -1.768778833, y: 0.001738996, width: 0.018 }
+    ];
+
+    let centerX = initialView.centerX;
+    let centerY = initialView.centerY;
+    let viewWidth = initialView.viewWidth;
+    let maxIter = Number(iterRange.value);
+    let palette = paletteSelect.value;
+    let imageWidth = 0;
+    let imageHeight = 0;
+    let renderToken = 0;
+    let isDragging = false;
+    let dragStart = null;
+    let dragView = null;
+    let autoTour = false;
+    let tourFrame = 0;
+
+    /*
+      =========================
+      二、尺寸处理
+      =========================
+      使用设备像素比提高高清屏显示质量。
+    */
+    function resizeCanvas() {
+      const ratio = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+      const rect = canvas.getBoundingClientRect();
+
+      imageWidth = Math.max(320, Math.floor(rect.width * ratio));
+      imageHeight = Math.max(260, Math.floor(rect.height * ratio));
+
+      canvas.width = imageWidth;
+      canvas.height = imageHeight;
+      renderFractal();
+    }
+
+    /*
+      当前纵向视野由画布宽高比推导。
+    */
+    function getViewHeight() {
+      return viewWidth * imageHeight / imageWidth;
+    }
+
+    /*
+      将屏幕坐标转换为复平面坐标。
+    */
+    function screenToComplex(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const xRatio = (clientX - rect.left) / rect.width;
+      const yRatio = (clientY - rect.top) / rect.height;
+
+      return {
+        x: centerX + (xRatio - 0.5) * viewWidth,
+        y: centerY + (yRatio - 0.5) * getViewHeight()
+      };
+    }
+
+    /*
+      =========================
+      三、分形计算
+      =========================
+      对每个像素执行 Mandelbrot 迭代：
+      z0 = 0
+      z(n+1) = z(n)^2 + c
+      如果 |z| > 2，说明点已经逃逸。
+    */
+    function mandelbrot(cx, cy) {
+      let zx = 0;
+      let zy = 0;
+      let iteration = 0;
+
+      while (zx * zx + zy * zy <= 4 && iteration < maxIter) {
+        const nextX = zx * zx - zy * zy + cx;
+        const nextY = 2 * zx * zy + cy;
+        zx = nextX;
+        zy = nextY;
+        iteration++;
+      }
+
+      /*
+        平滑着色：
+        逃逸点通常是整数迭代次数，颜色会出现明显分层。
+        用对数修正可得到更连续的渐变。
+      */
+      if (iteration < maxIter) {
+        const magnitude = Math.sqrt(zx * zx + zy * zy);
+        const smooth = iteration + 1 - Math.log(Math.log(magnitude)) / Math.log(2);
+        return Math.max(0, smooth);
+      }
+
+      return maxIter;
+    }
+
+    /*
+      HSL 转 RGB，避免依赖任何外部颜色库。
+    */
+    function hslToRgb(h, s, l) {
+      h = ((h % 360) + 360) % 360;
+      s /= 100;
+      l /= 100;
+
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+      const m = l - c / 2;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+
+      if (h < 60) {
+        r = c; g = x; b = 0;
+      } else if (h < 120) {
+        r = x; g = c; b = 0;
+      } else if (h < 180) {
+        r = 0; g = c; b = x;
+      } else if (h < 240) {
+        r = 0; g = x; b = c;
+      } else if (h < 300) {
+        r = x; g = 0; b = c;
+      } else {
+        r = c; g = 0; b = x;
+      }
+
+      return [
+        Math.round((r + m) * 255),
+        Math.round((g + m) * 255),
+        Math.round((b + m) * 255)
+      ];
+    }
+
+    /*
+      根据迭代结果生成颜色。
+      maxIter 表示未逃逸点，直接绘制为近黑色，以突出集合主体。
+    */
+    function getColor(value) {
+      if (value >= maxIter) {
+        return [4, 6, 10];
+      }
+
+      const t = value / maxIter;
+
+      if (palette === "aurora") {
+        return hslToRgb(190 + 150 * t, 86, 42 + 26 * Math.sin(t * Math.PI));
+      }
+
+      if (palette === "ember") {
+        return hslToRgb(12 + 54 * t, 94, 34 + 32 * Math.sqrt(t));
+      }
+
+      if (palette === "ink") {
+        return hslToRgb(215 + 70 * t, 74, 22 + 45 * t);
+      }
+
+      const band = Math.floor(t * 18) % 2 === 0 ? 230 : 38;
+      return [band, band, band];
+    }
+
+    /*
+      渲染采用分块异步策略。
+      这样即使画布较大，浏览器也不会长时间卡死。
+    */
+    async function renderFractal() {
+      const token = ++renderToken;
+      const startTime = performance.now();
+      const viewHeight = getViewHeight();
+      const image = ctx.createImageData(imageWidth, imageHeight);
+      const data = image.data;
+      const rowsPerChunk = 12;
+
+      renderingText.classList.add("show");
+
+      for (let py = 0; py < imageHeight; py++) {
+        if (token !== renderToken) return;
+
+        const cy = centerY + (py / imageHeight - 0.5) * viewHeight;
+
+        for (let px = 0; px < imageWidth; px++) {
+          const cx = centerX + (px / imageWidth - 0.5) * viewWidth;
+          const escapedAt = mandelbrot(cx, cy);
+          const color = getColor(escapedAt);
+          const index = (py * imageWidth + px) * 4;
+
+          data[index] = color[0];
+          data[index + 1] = color[1];
+          data[index + 2] = color[2];
+          data[index + 3] = 255;
+        }
+
+        if (py % rowsPerChunk === 0) {
+          await new Promise(requestAnimationFrame);
+        }
+      }
+
+      if (token !== renderToken) return;
+
+      ctx.putImageData(image, 0, 0);
+      renderingText.classList.remove("show");
+      updateReadout(Math.round(performance.now() - startTime));
+    }
+
+    /*
+      =========================
+      四、视图交互
+      =========================
+      zoomAt 会围绕指定屏幕点缩放，使鼠标下的复平面坐标保持稳定。
+    */
+    function zoomAt(clientX, clientY, factor) {
+      const before = screenToComplex(clientX, clientY);
+      viewWidth *= factor;
+      const after = screenToComplex(clientX, clientY);
+
+      centerX += before.x - after.x;
+      centerY += before.y - after.y;
+      renderFractal();
+    }
+
+    function resetView() {
+      centerX = initialView.centerX;
+      centerY = initialView.centerY;
+      viewWidth = initialView.viewWidth;
+      autoTour = false;
+      tourBtn.textContent = "自动巡游";
+      renderFractal();
+    }
+
+    function moveToPoint(point) {
+      centerX = point.x;
+      centerY = point.y;
+      viewWidth = point.width;
+      renderFractal();
+    }
+
+    canvas.addEventListener("wheel", event => {
+      event.preventDefault();
+      autoTour = false;
+      tourBtn.textContent = "自动巡游";
+      const factor = event.deltaY < 0 ? 0.76 : 1.32;
+      zoomAt(event.clientX, event.clientY, factor);
+    }, { passive: false });
+
+    canvas.addEventListener("pointerdown", event => {
+      isDragging = true;
+      dragStart = { x: event.clientX, y: event.clientY };
+      dragView = { centerX, centerY };
+      canvas.setPointerCapture(event.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", event => {
+      if (!isDragging) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const dx = (event.clientX - dragStart.x) / rect.width * viewWidth;
+      const dy = (event.clientY - dragStart.y) / rect.height * getViewHeight();
+
+      centerX = dragView.centerX - dx;
+      centerY = dragView.centerY - dy;
+      renderFractal();
+    });
+
+    canvas.addEventListener("pointerup", event => {
+      isDragging = false;
+      canvas.releasePointerCapture(event.pointerId);
+    });
+
+    canvas.addEventListener("click", event => {
+      /*
+        如果刚发生明显拖拽，就不把 pointerup 后的 click 当成聚焦操作。
+      */
+      const moved = dragStart
+        ? Math.abs(event.clientX - dragStart.x) + Math.abs(event.clientY - dragStart.y)
+        : 0;
+
+      if (moved > 8) return;
+
+      const point = screenToComplex(event.clientX, event.clientY);
+      centerX = point.x;
+      centerY = point.y;
+      renderFractal();
+    });
+
+    /*
+      自动巡游：
+      在几个预设有趣坐标之间平滑插值。
+    */
+    function animateTour() {
+      if (!autoTour) return;
+
+      const from = interestingPoints[tourFrame % interestingPoints.length];
+      const to = interestingPoints[(tourFrame + 1) % interestingPoints.length];
+      const duration = 260;
+      let frame = 0;
+
+      function step() {
+        if (!autoTour) return;
+
+        const t = frame / duration;
+        const eased = 0.5 - Math.cos(t * Math.PI) / 2;
+
+        centerX = from.x + (to.x - from.x) * eased;
+        centerY = from.y + (to.y - from.y) * eased;
+        viewWidth = from.width + (to.width - from.width) * eased;
+
+        if (frame % 8 === 0) renderFractal();
+        frame++;
+
+        if (frame <= duration) {
+          requestAnimationFrame(step);
+        } else {
+          tourFrame++;
+          animateTour();
+        }
+      }
+
+      step();
+    }
+
+    tourBtn.addEventListener("click", () => {
+      autoTour = !autoTour;
+      tourBtn.textContent = autoTour ? "停止巡游" : "自动巡游";
+
+      if (autoTour) {
+        tourFrame = Math.floor(Math.random() * interestingPoints.length);
+        animateTour();
+      }
+    });
+
+    resetBtn.addEventListener("click", resetView);
+
+    snapshotBtn.addEventListener("click", () => {
+      autoTour = false;
+      tourBtn.textContent = "自动巡游";
+      const index = Math.floor(Math.random() * interestingPoints.length);
+      moveToPoint(interestingPoints[index]);
+    });
+
+    paletteSelect.addEventListener("change", () => {
+      palette = paletteSelect.value;
+      renderFractal();
+    });
+
+    iterRange.addEventListener("input", () => {
+      maxIter = Number(iterRange.value);
+      iterText.textContent = maxIter;
+      renderFractal();
+    });
+
+    /*
+      更新底部数据读数。
+    */
+    function updateReadout(renderMs) {
+      centerText.textContent = `${centerX.toFixed(6)}, ${centerY.toFixed(6)}`;
+      scaleText.textContent = viewWidth.toPrecision(7);
+      zoomText.textContent = `${(initialView.viewWidth / viewWidth).toFixed(2)}x`;
+      timeText.textContent = `${renderMs} ms`;
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+  </script>
+</body>
+</html>

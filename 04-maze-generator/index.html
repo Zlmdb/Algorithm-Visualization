@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>递归回溯迷宫生成器</title>
+  <style>
+    /*
+      递归回溯迷宫生成器
+      ------------------------------------------------------------
+      单文件 HTML，无任何外部依赖。
+      迷宫生成算法：
+      1. 从一个起始格子出发；
+      2. 随机选择一个未访问邻居；
+      3. 打通当前格子和邻居之间的墙；
+      4. 把邻居压入栈中继续前进；
+      5. 如果无路可走，则从栈中回退。
+    */
+
+    :root {
+      --bg: #111315;
+      --panel: #1a2026;
+      --line: rgba(255, 255, 255, 0.11);
+      --text: #f4f7fa;
+      --muted: #a8b3bd;
+      --wall: #dce7ef;
+      --cell: #182129;
+      --visited: #26394a;
+      --current: #ffcf4a;
+      --stack: #52b7ff;
+      --start: #28d17c;
+      --end: #ff5d70;
+      --cell-size: 24px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(135deg, rgba(82, 183, 255, 0.12), transparent 28%),
+        linear-gradient(225deg, rgba(255, 207, 74, 0.1), transparent 24%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+
+    .app {
+      width: min(1180px, calc(100vw - 28px));
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 24px 0 30px;
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .main {
+      min-width: 0;
+    }
+
+    header {
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 48px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 10px 0 0;
+      max-width: 760px;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .maze-shell,
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(26, 32, 38, 0.9);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(10px);
+    }
+
+    .maze-shell {
+      overflow: auto;
+      padding: 16px;
+    }
+
+    .maze {
+      display: grid;
+      width: max-content;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 8px;
+      border-radius: 8px;
+    }
+
+    .cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      background: var(--cell);
+      border-top: 2px solid var(--wall);
+      border-right: 2px solid var(--wall);
+      border-bottom: 2px solid var(--wall);
+      border-left: 2px solid var(--wall);
+      transition:
+        background 90ms ease,
+        border-color 90ms ease,
+        box-shadow 90ms ease,
+        transform 90ms ease;
+    }
+
+    .cell.no-top { border-top-color: transparent; }
+    .cell.no-right { border-right-color: transparent; }
+    .cell.no-bottom { border-bottom-color: transparent; }
+    .cell.no-left { border-left-color: transparent; }
+
+    .cell.visited {
+      background: var(--visited);
+    }
+
+    .cell.stack {
+      background: #1f4c6d;
+      box-shadow: inset 0 0 0 2px rgba(82, 183, 255, 0.35);
+    }
+
+    .cell.current {
+      background: var(--current);
+      box-shadow: 0 0 18px rgba(255, 207, 74, 0.55);
+      transform: scale(1.04);
+      z-index: 2;
+    }
+
+    .cell.start {
+      background: var(--start);
+      box-shadow: 0 0 18px rgba(40, 209, 124, 0.55);
+    }
+
+    .cell.end {
+      background: var(--end);
+      box-shadow: 0 0 18px rgba(255, 93, 112, 0.55);
+    }
+
+    .panel {
+      padding: 16px;
+      position: sticky;
+      top: 18px;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+    }
+
+    .controls {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    button {
+      min-height: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      background: #26313b;
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 140ms ease, transform 140ms ease, border-color 140ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #313e4a;
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.52;
+    }
+
+    .primary {
+      background: linear-gradient(135deg, #158bff, #28d17c);
+      font-weight: 700;
+    }
+
+    .field {
+      display: grid;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--stack);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .stat {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.055);
+    }
+
+    .stat strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 20px;
+    }
+
+    .stat span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .legend {
+      display: grid;
+      gap: 9px;
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .swatch {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .note {
+      margin: 16px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    @media (max-width: 940px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        position: static;
+        order: -1;
+      }
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --cell-size: 18px;
+      }
+
+      .app {
+        width: min(100vw - 18px, 1180px);
+        padding-top: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="main">
+      <header>
+        <h1>递归回溯迷宫生成器</h1>
+        <p class="subtitle">
+          算法像一名探路者：随机向未访问区域前进，走不通就回退。最终每个格子都会被访问一次，并形成一张没有孤岛、任意两点之间只有一条简单路径的完美迷宫。
+        </p>
+      </header>
+
+      <div class="maze-shell">
+        <div id="maze" class="maze" aria-label="迷宫网格"></div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>控制面板</h2>
+      <div class="controls">
+        <button id="startBtn" class="primary">开始生成</button>
+        <button id="stepBtn">单步生成</button>
+        <button id="resetBtn">重新初始化</button>
+      </div>
+
+      <div class="field">
+        <label for="sizeRange">迷宫尺寸：<span id="sizeText">25</span> × <span id="sizeText2">25</span></label>
+        <input id="sizeRange" type="range" min="9" max="39" value="25" step="2" />
+      </div>
+
+      <div class="field">
+        <label for="speedRange">动画速度：<span id="speedText">18</span> ms / 步</label>
+        <input id="speedRange" type="range" min="3" max="100" value="18" />
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <strong id="visitedText">0</strong>
+          <span>已访问</span>
+        </div>
+        <div class="stat">
+          <strong id="stackText">0</strong>
+          <span>回溯栈</span>
+        </div>
+        <div class="stat">
+          <strong id="progressText">0%</strong>
+          <span>完成度</span>
+        </div>
+        <div class="stat">
+          <strong id="stateText">待机</strong>
+          <span>状态</span>
+        </div>
+      </div>
+
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background: var(--cell)"></span>未访问</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--visited)"></span>已访问</span>
+        <span class="legend-item"><span class="swatch" style="background: #1f4c6d"></span>回溯栈</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--current)"></span>当前位置</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--start)"></span>入口</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--end)"></span>出口</span>
+      </div>
+
+      <p class="note">
+        说明：白色边框代表墙。每次算法前进时，会移除当前格和目标格之间的墙；无未访问邻居时，会沿栈回退寻找新的分支。
+      </p>
+    </aside>
+  </main>
+
+  <script>
+    /*
+      =========================
+      一、基础状态
+      =========================
+      每个格子记录四面墙、访问状态与坐标。
+      walls 中 true 表示墙存在，false 表示墙已被打通。
+    */
+    const mazeEl = document.getElementById("maze");
+    const startBtn = document.getElementById("startBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const sizeRange = document.getElementById("sizeRange");
+    const speedRange = document.getElementById("speedRange");
+    const sizeText = document.getElementById("sizeText");
+    const sizeText2 = document.getElementById("sizeText2");
+    const speedText = document.getElementById("speedText");
+    const visitedText = document.getElementById("visitedText");
+    const stackText = document.getElementById("stackText");
+    const progressText = document.getElementById("progressText");
+    const stateText = document.getElementById("stateText");
+
+    let size = Number(sizeRange.value);
+    let grid = [];
+    let current = null;
+    let stack = [];
+    let visitedCount = 0;
+    let running = false;
+
+    function createCell(row, col) {
+      return {
+        row,
+        col,
+        visited: false,
+        inStack: false,
+        walls: {
+          top: true,
+          right: true,
+          bottom: true,
+          left: true
+        }
+      };
+    }
+
+    /*
+      初始化迷宫数据与 DOM。
+    */
+    function initMaze() {
+      running = false;
+      size = Number(sizeRange.value);
+      grid = [];
+      stack = [];
+      visitedCount = 0;
+      current = null;
+
+      mazeEl.innerHTML = "";
+      mazeEl.style.gridTemplateColumns = `repeat(${size}, var(--cell-size))`;
+      mazeEl.style.gridTemplateRows = `repeat(${size}, var(--cell-size))`;
+
+      for (let row = 0; row < size; row++) {
+        const line = [];
+
+        for (let col = 0; col < size; col++) {
+          const cell = createCell(row, col);
+          line.push(cell);
+
+          const el = document.createElement("div");
+          el.className = "cell";
+          el.dataset.row = row;
+          el.dataset.col = col;
+          mazeEl.appendChild(el);
+        }
+
+        grid.push(line);
+      }
+
+      current = grid[0][0];
+      current.visited = true;
+      visitedCount = 1;
+      renderAll();
+      updateStats("待机");
+    }
+
+    /*
+      根据格子状态拼接 class。
+    */
+    function classForCell(cell) {
+      const classes = ["cell"];
+
+      if (!cell.walls.top) classes.push("no-top");
+      if (!cell.walls.right) classes.push("no-right");
+      if (!cell.walls.bottom) classes.push("no-bottom");
+      if (!cell.walls.left) classes.push("no-left");
+      if (cell.visited) classes.push("visited");
+      if (cell.inStack) classes.push("stack");
+      if (cell === current) classes.push("current");
+      if (cell.row === 0 && cell.col === 0) classes.push("start");
+      if (cell.row === size - 1 && cell.col === size - 1) classes.push("end");
+
+      return classes.join(" ");
+    }
+
+    function renderCell(cell) {
+      const index = cell.row * size + cell.col;
+      mazeEl.children[index].className = classForCell(cell);
+    }
+
+    function renderAll() {
+      for (const row of grid) {
+        for (const cell of row) {
+          renderCell(cell);
+        }
+      }
+    }
+
+    /*
+      获取未访问邻居。
+    */
+    function getUnvisitedNeighbors(cell) {
+      const candidates = [
+        { direction: "top", opposite: "bottom", row: cell.row - 1, col: cell.col },
+        { direction: "right", opposite: "left", row: cell.row, col: cell.col + 1 },
+        { direction: "bottom", opposite: "top", row: cell.row + 1, col: cell.col },
+        { direction: "left", opposite: "right", row: cell.row, col: cell.col - 1 }
+      ];
+
+      return candidates.filter(item => {
+        const inside = item.row >= 0 && item.row < size && item.col >= 0 && item.col < size;
+        return inside && !grid[item.row][item.col].visited;
+      });
+    }
+
+    /*
+      在当前格与目标格之间拆墙。
+    */
+    function removeWall(from, toInfo) {
+      const to = grid[toInfo.row][toInfo.col];
+      from.walls[toInfo.direction] = false;
+      to.walls[toInfo.opposite] = false;
+      return to;
+    }
+
+    /*
+      执行迷宫生成的一步。
+      返回 true 表示仍可继续，false 表示已经完成。
+    */
+    function stepMaze() {
+      if (!current) return false;
+
+      const neighbors = getUnvisitedNeighbors(current);
+      const previous = current;
+
+      if (neighbors.length > 0) {
+        const nextInfo = neighbors[Math.floor(Math.random() * neighbors.length)];
+        const next = removeWall(current, nextInfo);
+
+        current.inStack = true;
+        stack.push(current);
+        current = next;
+        current.visited = true;
+        visitedCount++;
+
+        renderCell(previous);
+        renderCell(current);
+      } else if (stack.length > 0) {
+        current = stack.pop();
+        current.inStack = false;
+
+        renderCell(previous);
+        renderCell(current);
+      } else {
+        current = null;
+        renderCell(previous);
+        updateStats("完成");
+        return false;
+      }
+
+      updateStats("生成中");
+      return true;
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    /*
+      自动播放生成过程。
+    */
+    async function runMaze() {
+      if (running) return;
+
+      running = true;
+      startBtn.disabled = true;
+      stepBtn.disabled = true;
+      stateText.textContent = "生成中";
+
+      while (running && current) {
+        const hasMore = stepMaze();
+        if (!hasMore) break;
+        await sleep(Number(speedRange.value));
+      }
+
+      running = false;
+      startBtn.disabled = false;
+      stepBtn.disabled = false;
+      if (!current) stateText.textContent = "完成";
+    }
+
+    function updateStats(state) {
+      const total = size * size;
+      visitedText.textContent = visitedCount;
+      stackText.textContent = stack.length;
+      progressText.textContent = `${Math.round(visitedCount / total * 100)}%`;
+      stateText.textContent = state;
+    }
+
+    startBtn.addEventListener("click", runMaze);
+
+    stepBtn.addEventListener("click", () => {
+      if (!running && current) {
+        stepMaze();
+      }
+    });
+
+    resetBtn.addEventListener("click", initMaze);
+
+    sizeRange.addEventListener("input", () => {
+      sizeText.textContent = sizeRange.value;
+      sizeText2.textContent = sizeRange.value;
+      initMaze();
+    });
+
+    speedRange.addEventListener("input", () => {
+      speedText.textContent = speedRange.value;
+    });
+
+    initMaze();
+  </script>
+</body>
+</html>

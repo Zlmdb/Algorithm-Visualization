@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>排序算法动画实验台</title>
+  <style>
+    /*
+      排序算法动画实验台
+      ------------------------------------------------------------
+      单文件 HTML，无外部 CDN 依赖。
+      包含：
+      - 冒泡排序、选择排序、插入排序、快速排序；
+      - 比较、交换、写入、完成等状态高亮；
+      - 速度、数组规模、随机重置控制；
+      - 中文注释解释主要算法逻辑。
+    */
+
+    :root {
+      --bg: #12141a;
+      --panel: #1c212b;
+      --panel-soft: rgba(28, 33, 43, 0.9);
+      --line: rgba(255, 255, 255, 0.1);
+      --text: #f3f6fb;
+      --muted: #aeb8c7;
+      --bar: #58b7ff;
+      --compare: #ffcf4a;
+      --swap: #ff6464;
+      --write: #7cdb8a;
+      --done: #18c6a6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        linear-gradient(135deg, rgba(88, 183, 255, 0.14), transparent 30%),
+        linear-gradient(225deg, rgba(24, 198, 166, 0.12), transparent 28%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    }
+
+    .app {
+      width: min(1220px, calc(100vw - 28px));
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 24px 0;
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 48px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 9px 0 0;
+      max-width: 730px;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .status-pill {
+      flex: 0 0 auto;
+      min-width: 150px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-soft);
+      text-align: center;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.28);
+    }
+
+    .status-pill strong {
+      display: block;
+      margin-bottom: 3px;
+      font-size: 18px;
+    }
+
+    .status-pill span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 180px repeat(4, minmax(90px, 1fr)) 210px 210px;
+      gap: 10px;
+      align-items: end;
+      padding: 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-soft);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);
+    }
+
+    .field {
+      display: grid;
+      gap: 7px;
+    }
+
+    label {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    select,
+    button {
+      height: 40px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 7px;
+      background: #252c38;
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+
+    select {
+      padding: 0 10px;
+      cursor: pointer;
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: #303948;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    .primary {
+      background: linear-gradient(135deg, #0f8eff, #18c6a6);
+      font-weight: 700;
+    }
+
+    .danger {
+      background: #4c2630;
+      color: #ffd3d9;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--bar);
+    }
+
+    .stage {
+      position: relative;
+      min-height: 430px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        rgba(20, 24, 31, 0.88);
+      background-size: 48px 48px;
+      box-shadow: 0 22px 80px rgba(0, 0, 0, 0.32);
+      overflow: hidden;
+    }
+
+    .bars {
+      position: absolute;
+      inset: 26px 22px 70px;
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+    }
+
+    .bar {
+      flex: 1 1 auto;
+      min-width: 3px;
+      border-radius: 5px 5px 0 0;
+      background: linear-gradient(180deg, #7fd0ff, var(--bar));
+      box-shadow: 0 0 16px rgba(88, 183, 255, 0.2);
+      transition:
+        height 130ms ease,
+        background 130ms ease,
+        transform 130ms ease,
+        box-shadow 130ms ease;
+    }
+
+    .bar.compare {
+      background: linear-gradient(180deg, #ffe485, var(--compare));
+      box-shadow: 0 0 20px rgba(255, 207, 74, 0.5);
+      transform: translateY(-5px);
+    }
+
+    .bar.swap {
+      background: linear-gradient(180deg, #ff9a9a, var(--swap));
+      box-shadow: 0 0 20px rgba(255, 100, 100, 0.48);
+      transform: translateY(-8px);
+    }
+
+    .bar.write {
+      background: linear-gradient(180deg, #b8ffc1, var(--write));
+      box-shadow: 0 0 20px rgba(124, 219, 138, 0.42);
+    }
+
+    .bar.done {
+      background: linear-gradient(180deg, #67f4dd, var(--done));
+      box-shadow: 0 0 18px rgba(24, 198, 166, 0.32);
+    }
+
+    .legend {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    @media (max-width: 1060px) {
+      .toolbar {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      header {
+        display: block;
+      }
+
+      .status-pill {
+        margin-top: 12px;
+      }
+
+      .toolbar {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .stage {
+        min-height: 390px;
+      }
+
+      .bars {
+        inset: 20px 12px 86px;
+        gap: 2px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>排序算法动画实验台</h1>
+        <p class="subtitle">
+          选择一种排序算法，观察元素如何被比较、交换与写入。动画并不省略关键步骤，适合直观看出不同排序策略的搜索范围和数据移动方式。
+        </p>
+      </div>
+      <div class="status-pill">
+        <strong id="stateText">待机</strong>
+        <span>当前状态</span>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <div class="field">
+        <label for="algorithmSelect">算法</label>
+        <select id="algorithmSelect">
+          <option value="bubble">冒泡排序</option>
+          <option value="selection">选择排序</option>
+          <option value="insertion">插入排序</option>
+          <option value="quick">快速排序</option>
+        </select>
+      </div>
+
+      <button id="startBtn" class="primary">开始</button>
+      <button id="pauseBtn">暂停</button>
+      <button id="stepBtn">单步</button>
+      <button id="shuffleBtn" class="danger">随机数组</button>
+
+      <div class="field">
+        <label for="sizeRange">数组规模：<span id="sizeText">64</span></label>
+        <input id="sizeRange" type="range" min="16" max="120" value="64" />
+      </div>
+
+      <div class="field">
+        <label for="speedRange">动画速度：<span id="speedText">28</span> ms / 步</label>
+        <input id="speedRange" type="range" min="5" max="140" value="28" />
+      </div>
+    </section>
+
+    <section class="stage">
+      <div id="bars" class="bars" aria-label="排序柱状图"></div>
+      <div class="legend">
+        <span class="legend-item"><span class="swatch" style="background: var(--bar)"></span>未处理</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--compare)"></span>比较</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--swap)"></span>交换</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--write)"></span>写入</span>
+        <span class="legend-item"><span class="swatch" style="background: var(--done)"></span>已排序</span>
+        <span class="legend-item">比较：<strong id="compareText">0</strong></span>
+        <span class="legend-item">移动：<strong id="moveText">0</strong></span>
+        <span class="legend-item">步骤：<strong id="stepText">0</strong>/<strong id="totalText">0</strong></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /*
+      =========================
+      一、状态与 DOM 引用
+      =========================
+      为了让动画可暂停、可单步，本示例先用纯函数生成操作序列，
+      再由播放器逐步应用这些操作到真实数组和画面上。
+    */
+    const barsEl = document.getElementById("bars");
+    const algorithmSelect = document.getElementById("algorithmSelect");
+    const startBtn = document.getElementById("startBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const stepBtn = document.getElementById("stepBtn");
+    const shuffleBtn = document.getElementById("shuffleBtn");
+    const sizeRange = document.getElementById("sizeRange");
+    const speedRange = document.getElementById("speedRange");
+    const sizeText = document.getElementById("sizeText");
+    const speedText = document.getElementById("speedText");
+    const stateText = document.getElementById("stateText");
+    const compareText = document.getElementById("compareText");
+    const moveText = document.getElementById("moveText");
+    const stepText = document.getElementById("stepText");
+    const totalText = document.getElementById("totalText");
+
+    let values = [];
+    let operations = [];
+    let operationIndex = 0;
+    let isPlaying = false;
+    let comparisons = 0;
+    let moves = 0;
+    let activeClasses = [];
+
+    /*
+      生成随机数组。
+      数值范围保持在 8 到 100，直接作为柱子的高度百分比。
+    */
+    function createRandomValues(size) {
+      return Array.from({ length: size }, () => 8 + Math.floor(Math.random() * 93));
+    }
+
+    /*
+      绘制柱状图。
+    */
+    function renderBars() {
+      barsEl.innerHTML = "";
+
+      for (const value of values) {
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        bar.style.height = `${value}%`;
+        barsEl.appendChild(bar);
+      }
+    }
+
+    /*
+      清除上一帧的高亮状态。
+    */
+    function clearHighlights() {
+      for (const item of activeClasses) {
+        const bar = barsEl.children[item.index];
+        if (bar) bar.classList.remove(item.className);
+      }
+
+      activeClasses = [];
+    }
+
+    /*
+      给指定柱子添加临时高亮。
+    */
+    function mark(indexes, className) {
+      for (const index of indexes) {
+        const bar = barsEl.children[index];
+        if (!bar) continue;
+        bar.classList.add(className);
+        activeClasses.push({ index, className });
+      }
+    }
+
+    /*
+      更新统计面板。
+    */
+    function updateStats() {
+      compareText.textContent = comparisons;
+      moveText.textContent = moves;
+      stepText.textContent = operationIndex;
+      totalText.textContent = operations.length;
+    }
+
+    /*
+      操作对象格式说明：
+      - compare: 仅比较两个索引；
+      - swap: 交换两个索引的值；
+      - write: 将某个值写入指定索引；
+      - done: 标记一个或多个索引已排序。
+    */
+    function op(type, payload) {
+      return { type, ...payload };
+    }
+
+    /*
+      =========================
+      二、排序算法：冒泡排序
+      =========================
+      每轮把当前未排序区间中最大的元素“冒泡”到右侧。
+    */
+    function bubbleSortOps(input) {
+      const arr = [...input];
+      const ops = [];
+
+      for (let end = arr.length - 1; end > 0; end--) {
+        for (let i = 0; i < end; i++) {
+          ops.push(op("compare", { indexes: [i, i + 1] }));
+
+          if (arr[i] > arr[i + 1]) {
+            [arr[i], arr[i + 1]] = [arr[i + 1], arr[i]];
+            ops.push(op("swap", { indexes: [i, i + 1] }));
+          }
+        }
+
+        ops.push(op("done", { indexes: [end] }));
+      }
+
+      ops.push(op("done", { indexes: [0] }));
+      return ops;
+    }
+
+    /*
+      =========================
+      三、排序算法：选择排序
+      =========================
+      每轮从未排序区间中找到最小值，并放到区间起点。
+    */
+    function selectionSortOps(input) {
+      const arr = [...input];
+      const ops = [];
+
+      for (let i = 0; i < arr.length; i++) {
+        let minIndex = i;
+
+        for (let j = i + 1; j < arr.length; j++) {
+          ops.push(op("compare", { indexes: [minIndex, j] }));
+
+          if (arr[j] < arr[minIndex]) {
+            minIndex = j;
+          }
+        }
+
+        if (minIndex !== i) {
+          [arr[i], arr[minIndex]] = [arr[minIndex], arr[i]];
+          ops.push(op("swap", { indexes: [i, minIndex] }));
+        }
+
+        ops.push(op("done", { indexes: [i] }));
+      }
+
+      return ops;
+    }
+
+    /*
+      =========================
+      四、排序算法：插入排序
+      =========================
+      类似整理扑克牌：把当前元素插入左侧已经有序的位置。
+    */
+    function insertionSortOps(input) {
+      const arr = [...input];
+      const ops = [op("done", { indexes: [0] })];
+
+      for (let i = 1; i < arr.length; i++) {
+        const key = arr[i];
+        let j = i - 1;
+
+        while (j >= 0 && arr[j] > key) {
+          ops.push(op("compare", { indexes: [j, j + 1] }));
+          arr[j + 1] = arr[j];
+          ops.push(op("write", { index: j + 1, value: arr[j] }));
+          j--;
+        }
+
+        if (j >= 0) {
+          ops.push(op("compare", { indexes: [j, j + 1] }));
+        }
+
+        arr[j + 1] = key;
+        ops.push(op("write", { index: j + 1, value: key }));
+        ops.push(op("done", { indexes: Array.from({ length: i + 1 }, (_, index) => index) }));
+      }
+
+      return ops;
+    }
+
+    /*
+      =========================
+      五、排序算法：快速排序
+      =========================
+      使用 Lomuto 分区：
+      选最右侧元素为基准，把小于基准的元素移动到左边。
+    */
+    function quickSortOps(input) {
+      const arr = [...input];
+      const ops = [];
+
+      function partition(left, right) {
+        const pivot = arr[right];
+        let store = left;
+
+        for (let i = left; i < right; i++) {
+          ops.push(op("compare", { indexes: [i, right] }));
+
+          if (arr[i] < pivot) {
+            if (i !== store) {
+              [arr[i], arr[store]] = [arr[store], arr[i]];
+              ops.push(op("swap", { indexes: [i, store] }));
+            }
+            store++;
+          }
+        }
+
+        if (store !== right) {
+          [arr[store], arr[right]] = [arr[right], arr[store]];
+          ops.push(op("swap", { indexes: [store, right] }));
+        }
+
+        ops.push(op("done", { indexes: [store] }));
+        return store;
+      }
+
+      function sort(left, right) {
+        if (left > right) return;
+        if (left === right) {
+          ops.push(op("done", { indexes: [left] }));
+          return;
+        }
+
+        const pivotIndex = partition(left, right);
+        sort(left, pivotIndex - 1);
+        sort(pivotIndex + 1, right);
+      }
+
+      sort(0, arr.length - 1);
+      ops.push(op("done", { indexes: Array.from({ length: arr.length }, (_, index) => index) }));
+      return ops;
+    }
+
+    /*
+      根据当前算法选择生成对应操作序列。
+    */
+    function buildOperations() {
+      const algorithm = algorithmSelect.value;
+
+      if (algorithm === "bubble") return bubbleSortOps(values);
+      if (algorithm === "selection") return selectionSortOps(values);
+      if (algorithm === "insertion") return insertionSortOps(values);
+      return quickSortOps(values);
+    }
+
+    /*
+      重建播放器状态。
+    */
+    function prepareOperations() {
+      clearHighlights();
+      operations = buildOperations();
+      operationIndex = 0;
+      comparisons = 0;
+      moves = 0;
+      updateStats();
+      stateText.textContent = "待机";
+    }
+
+    /*
+      应用一步操作到真实数组与 DOM。
+    */
+    function applyOperation(operation) {
+      clearHighlights();
+
+      if (operation.type === "compare") {
+        comparisons++;
+        mark(operation.indexes, "compare");
+      }
+
+      if (operation.type === "swap") {
+        const [a, b] = operation.indexes;
+        [values[a], values[b]] = [values[b], values[a]];
+        barsEl.children[a].style.height = `${values[a]}%`;
+        barsEl.children[b].style.height = `${values[b]}%`;
+        moves++;
+        mark(operation.indexes, "swap");
+      }
+
+      if (operation.type === "write") {
+        values[operation.index] = operation.value;
+        barsEl.children[operation.index].style.height = `${operation.value}%`;
+        moves++;
+        mark([operation.index], "write");
+      }
+
+      if (operation.type === "done") {
+        mark(operation.indexes, "done");
+      }
+
+      operationIndex++;
+      updateStats();
+    }
+
+    /*
+      播放器主循环。
+    */
+    async function play() {
+      if (isPlaying) return;
+
+      if (operationIndex >= operations.length) {
+        prepareOperations();
+      }
+
+      isPlaying = true;
+      stateText.textContent = "运行中";
+
+      while (isPlaying && operationIndex < operations.length) {
+        applyOperation(operations[operationIndex]);
+        await new Promise(resolve => setTimeout(resolve, Number(speedRange.value)));
+      }
+
+      if (operationIndex >= operations.length) {
+        isPlaying = false;
+        clearHighlights();
+        for (let i = 0; i < values.length; i++) {
+          barsEl.children[i].classList.add("done");
+        }
+        stateText.textContent = "完成";
+      }
+    }
+
+    /*
+      单步执行，便于慢慢观察算法。
+    */
+    function stepOnce() {
+      if (isPlaying) return;
+
+      if (operationIndex >= operations.length) {
+        prepareOperations();
+      }
+
+      if (operations[operationIndex]) {
+        stateText.textContent = "单步";
+        applyOperation(operations[operationIndex]);
+      }
+    }
+
+    /*
+      创建新数组并重置动画。
+    */
+    function shuffle() {
+      isPlaying = false;
+      values = createRandomValues(Number(sizeRange.value));
+      renderBars();
+      prepareOperations();
+    }
+
+    startBtn.addEventListener("click", play);
+
+    pauseBtn.addEventListener("click", () => {
+      isPlaying = false;
+      stateText.textContent = "暂停";
+    });
+
+    stepBtn.addEventListener("click", stepOnce);
+    shuffleBtn.addEventListener("click", shuffle);
+
+    algorithmSelect.addEventListener("change", () => {
+      isPlaying = false;
+      renderBars();
+      prepareOperations();
+    });
+
+    sizeRange.addEventListener("input", () => {
+      sizeText.textContent = sizeRange.value;
+      shuffle();
+    });
+
+    speedRange.addEventListener("input", () => {
+      speedText.textContent = speedRange.value;
+    });
+
+    shuffle();
+  </script>
+</body>
+</html>
